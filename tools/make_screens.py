@@ -161,6 +161,34 @@ step("validate", "validate")
 txid = json.loads("\n".join(send))["txid"]
 step(f"light-verify {txid[:12]}… --bits 12", "light-verify", txid, "--bits", "12")
 step("info", "info", keep=lambda o: [l for l in o if any(k in l for k in ("height", "tip", "difficulty", "mempool", "offline"))])
+# --- add-peer і sync: другий вузол із довшим ланцюгом
+node2 = subprocess.Popen([sys.executable, "cli.py", "node", "--port", "5102", "--data", os.path.join(tmp, "d2"),
+                          "--bits", "12"], cwd=ROOT, env=env2, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+time.sleep(2)
+
+
+def cli_on(url, *a):
+    r = subprocess.run([sys.executable, "cli.py", "--node", url, *a], capture_output=True, text=True,
+                       encoding="utf-8", env=env2, cwd=ROOT)
+    return (r.stdout + r.stderr).splitlines()
+
+
+for _ in range(3):
+    cli_on("http://127.0.0.1:5102", "mine", "--miner", "bob")
+seq_net = []
+for cmd, args, flt in [
+    ("info   # вузол :5001 до синхронізації", ("info",), lambda o: [l for l in o if '"height"' in l]),
+    ("add-peer http://127.0.0.1:5102", ("add-peer", "http://127.0.0.1:5102"), None),
+    ("sync", ("sync",), None),
+    ("info   # після синхронізації", ("info",), lambda o: [l for l in o if '"height"' in l or '"tip"' in l]),
+    ("validate", ("validate",), None),
+]:
+    out = cli_on("http://127.0.0.1:5101", *args)
+    seq_net.append(f"PS C:\\minichain> python cli.py {cmd}")
+    seq_net += (flt(out) if flt else out) + [""]
+render("cli_net", "# add-peer і sync: вузол :5001 переходить на ланцюг вузла :5002",
+       seq_net[:-1])
+subprocess.run(["taskkill", "/F", "/T", "/PID", str(node2.pid)], capture_output=True)
 subprocess.run(["taskkill", "/F", "/T", "/PID", str(node.pid)], capture_output=True)
 a, b, c = [], [], []
 for i, (cmd, out) in enumerate(seq):
