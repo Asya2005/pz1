@@ -1,0 +1,6 @@
+wallets/
+data/
+__pycache__/
+*.pyc
+net_out.txt
+net_err.txt
